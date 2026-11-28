@@ -266,11 +266,17 @@ function setupArchive(stage) {
       const width = Math.max(1, stage.clientWidth);
       const height = Math.max(1, stage.clientHeight);
       const pixelRatio = Math.min(window.devicePixelRatio || 1, width < 760 ? 1.25 : 1.5);
-      renderer.setSize(Math.round(width * pixelRatio), Math.round(height * pixelRatio), false);
-      canvas.style.width = width + 'px';
-      canvas.style.height = height + 'px';
+      // Keep the drawing buffer separate from CSS layout, including on Retina iPhones.
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(width, height, false);
       camera.aspect = width / height;
-      camera.position.z = width < 500 ? 10.6 : 11.5;
+      const baseDistance = width < 500 ? 10.6 : 11.5;
+      // On compact layouts, fit the full animated folio envelope rather than
+      // using a fixed camera distance. Reserve room for the stage captions.
+      const compact = window.matchMedia('(max-width: 860px)').matches;
+      const halfFovTan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const fitDistance = 2.3 + Math.max(4.1 / (camera.aspect * .90), 2.8 / .78) / halfFovTan;
+      camera.position.z = compact ? Math.max(baseDistance, fitDistance) : baseDistance;
       camera.updateProjectionMatrix();
     }
 
@@ -307,8 +313,13 @@ function setupArchive(stage) {
       target.y = ((event.clientY - rect.top) / rect.height - .5) * 2;
       if (event.pointerType === 'mouse') {
         canvas.style.cursor = pick(event) === undefined ? 'default' : 'pointer';
+        over = true;
+      } else {
+        // Touch should select or swipe, not leave the archive tilted.
+        over = false;
+        target.x = 0;
+        target.y = 0;
       }
-      over = true;
     }, { passive: true });
     canvas.addEventListener('pointerleave', () => {
       over = false;
